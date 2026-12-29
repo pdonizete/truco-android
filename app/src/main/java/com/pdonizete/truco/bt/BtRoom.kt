@@ -16,6 +16,7 @@ object Proto {
     const val START = "START"   // START|jogadores|seu lugar|nome de cada lugar (vazio = computador)
     const val STATE = "STATE"   // STATE|eventos separados por /|visão da mesa
     const val MOVE = "MOVE"     // MOVE|jogada
+    const val DENY = "DENY"     // DENY|motivo|visão da mesa
     const val END = "END"       // END|motivo
 }
 
@@ -65,6 +66,8 @@ class BtRoom(private val net: Transport, private val listener: Listener) {
         fun onState(events: List<GameEvent>, view: TableView) {}
         /** Anfitrião: jogada de um convidado. */
         fun onMove(seat: Int, move: Move) {}
+        /** Convidado: o anfitrião recusou a jogada. [view] é a visão atual da mesa. */
+        fun onDenied(reason: String, view: TableView) {}
         fun onEnd(reason: String) {}
     }
 
@@ -200,6 +203,7 @@ class BtRoom(private val net: Transport, private val listener: Listener) {
                 val events = if (f[1].isEmpty()) emptyList() else f[1].split('/').map(::decodeEvent)
                 listener.onState(events, TableView.decode(f[2]))
             }
+            Proto.DENY -> listener.onDenied(f.getOrElse(1) { "" }, TableView.decode(f[2]))
             Proto.END -> {
                 inGame = false
                 listener.onEnd(f.getOrElse(1) { "" })
@@ -238,6 +242,15 @@ class BtRoom(private val net: Transport, private val listener: Listener) {
         net.send(link, "${Proto.STATE}|${events.joinToString("/") { it.encode() }}|${view.encode()}")
     }
 
+    /**
+     * Diz ao convidado do lugar [seat] que a jogada dele não valeu e manda a visão atual da mesa.
+     * Sem isso o convidado fica esperando resposta para sempre e não consegue mais jogar.
+     */
+    fun deny(seat: Int, reason: String, view: TableView) {
+        val link = seatOfLink.entries.firstOrNull { it.value == seat }?.key ?: return
+        net.send(link, "${Proto.DENY}|${plain(reason)}|${view.encode()}")
+    }
+
     /** Anfitrião: termina a partida e volta todos para a sala. */
     fun endGame(reason: String) {
         if (!isHost) return
@@ -265,5 +278,9 @@ class BtRoom(private val net: Transport, private val listener: Listener) {
         /** Tira os separadores do protocolo e os caracteres de controle, e limita o tamanho. */
         fun clean(s: String, max: Int = 20): String =
             s.filter { it >= ' ' }.replace(Regex("[|,;/~.:]"), " ").trim().take(max).trim().ifEmpty { "Jogador" }
+
+        /** Recado para a tela: só tira o separador do protocolo, para a frase chegar inteira. */
+        fun plain(s: String, max: Int = 200): String =
+            s.filter { it != '|' && it >= ' ' }.trim().take(max)
     }
 }

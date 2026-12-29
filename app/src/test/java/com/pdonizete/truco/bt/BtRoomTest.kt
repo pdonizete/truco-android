@@ -29,6 +29,7 @@ private class FakeNet {
         var lastView: TableView? = null
         val events = mutableListOf<GameEvent>()
         val moves = ArrayDeque<Pair<Int, Move>>()
+        val denied = mutableListOf<Pair<String, TableView>>()
 
         override fun send(link: Int, line: String) {
             val (other, otherLink) = peers[link] ?: return
@@ -47,6 +48,7 @@ private class FakeNet {
         override fun onStart(players: Int, seat: Int, names: List<String?>) { started = Triple(players, seat, names) }
         override fun onState(events: List<GameEvent>, view: TableView) { this.events += events; lastView = view }
         override fun onMove(seat: Int, move: Move) { moves += seat to move }
+        override fun onDenied(reason: String, view: TableView) { denied += reason to view }
         override fun onEnd(reason: String) { ended += reason }
     }
 
@@ -153,10 +155,29 @@ class BtRoomTest {
         n[0].room.onLine(link, "MOVE|xyz")
         n[0].room.onLine(link, "MOVE")
         n[1].room.onLine(n[1].room.hostLink!!, "STATE|zz|qq")
+        n[1].room.onLine(n[1].room.hostLink!!, "DENY|motivo|qq")
         n[1].room.onLine(n[1].room.hostLink!!, "START|7|9|a")
         assertTrue(n[0].moves.isEmpty())
+        assertTrue(n[1].denied.isEmpty())
         assertNull(n[1].lastView)
         assertEquals(2, n[1].started!!.first)
+    }
+
+    @Test fun refusedMoveComesBackWithTheReasonAndTheTable() {
+        val (net, n) = room("Ana")
+        n[0].room.start(duo = false, partner = null)
+        net.run()
+        val game = GameHost(2, setOf(0, 1), Difficulty.MEDIO, false, Random(1))
+        n[0].room.sendState(1, game.start(), game.view(1))
+        net.run()
+        // O convidado manda uma jogada fora de hora; o anfitrião recusa e responde.
+        n[1].room.sendMove(Move.Raise)
+        net.run()
+        assertEquals(1 to Move.Raise, n[0].moves.single())
+        n[0].room.deny(1, "Essa jogada não valeu. Tente outra vez.", game.view(1))
+        net.run()
+        assertEquals("Essa jogada não valeu. Tente outra vez.", n[1].denied.single().first)
+        assertEquals(game.view(1), n[1].denied.single().second)
     }
 
     @Test fun namesCannotBreakTheProtocol() {

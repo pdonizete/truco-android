@@ -307,7 +307,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app), BtRoom.Listener {
             room.sendMove(move)
             return
         }
-        game?.apply(ME, move)?.let(::publish)
+        val g = game ?: return
+        val events = g.apply(ME, move)
+        if (events != null) publish(events) else say(denyReason(g), flush = true)
+    }
+
+    /** Motivo de uma jogada recusada, para o jogador saber por que o toque não fez nada. */
+    private fun denyReason(g: GameHost): String = when {
+        g.match.isOver -> "A partida já terminou."
+        g.match.hand.isOver -> "A mão já terminou."
+        g.dealing -> "Espere, as cartas estão sendo dadas."
+        else -> "Essa jogada não valeu. Confira a mesa e tente outra vez."
     }
 
     /** Toque numa carta. Devolve true quando a tela deve perguntar se a carta vai aberta ou coberta. */
@@ -458,7 +468,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app), BtRoom.Listener {
     }
 
     override fun onMove(seat: Int, move: Move) {
-        if (mode == Mode.HOST) game?.apply(seat, move)?.let(::publish)
+        if (mode != Mode.HOST) return
+        val g = game ?: return
+        val events = g.apply(seat, move)
+        // Sem resposta o convidado ficaria travado esperando a vez para sempre.
+        if (events != null) publish(events) else room.deny(seat, denyReason(g), g.view(seat))
+    }
+
+    /** O anfitrião recusou a jogada: destrava, avisa e volta para a mesa atual. */
+    override fun onDenied(reason: String, view: TableView) {
+        if (mode != Mode.GUEST) return
+        awaitingHost = false
+        this.view = view
+        bump()
+        say(reason, flush = true)
+        focusAfter(view)
     }
 
     override fun onEnd(reason: String) {
@@ -607,9 +631,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app), BtRoom.Listener {
         if (voiceActive) voice.speak(s, flush)
     }
 
-    /** Aviso da sala do Bluetooth: aparece na tela e a voz fala. */
+    /** Aviso da sala do Bluetooth: aparece na tela, na linha de status, e a voz fala. */
     private fun announce(text: String) {
         lobbyMessage = text
+        status = text
         if (voiceActive) voice.speak(text)
     }
 

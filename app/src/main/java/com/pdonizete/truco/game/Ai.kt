@@ -42,6 +42,17 @@ class Ai(val difficulty: Difficulty, private val random: Random = Random.Default
         }
     }
 
+    /**
+     * Jogar coberta só compensa na rodada já perdida: se nenhuma carta da mão bate a melhor
+     * do adversário, a carta perde de qualquer jeito e coberta não mostra o que era.
+     */
+    fun shouldCover(h: Hand, me: Int): Boolean {
+        if (!h.canCover(me)) return false
+        val target = opponentBest(h, me) ?: return false
+        val hand = h.hands[me]
+        return hand.isNotEmpty() && hand.none { it.strength(h.vira) > target.power(h.vira) }
+    }
+
     fun shouldRaise(h: Hand, me: Int, myScore: Int, oppScore: Int): Boolean {
         if (!h.canRaise(me)) return false
         val next = nextRaise(h.value) ?: return false

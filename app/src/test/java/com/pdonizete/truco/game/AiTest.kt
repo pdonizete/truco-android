@@ -33,6 +33,35 @@ class AiTest {
         assertEquals(c("4e"), Ai(Difficulty.MEDIO, Random(1)).chooseCard(h, 1))
     }
 
+    /** Rodada 1: o jogador 1 (mão) ganha. Rodada 2: ele começa jogando [opp]. */
+    private fun secondTrick(mine: String, first: String, opp: String, coveredAllowed: Boolean = true): Hand {
+        val h = Hand(2, 1, listOf(cards(mine), cards("3e 2e 5e")), c("7o"), coveredAllowed = coveredAllowed)
+        h.play(1, c("3e"))
+        h.play(0, c(first))
+        h.play(1, c(opp))
+        return h
+    }
+
+    @Test fun coversOnlyWhenNoCardBeatsTheOpponent() {
+        val ai = Ai(Difficulty.MEDIO, Random(1))
+        // Vira 7o: manilha é a dama. Comum: 4 < 5 < 6 < 7 < J < K < A < 2 < 3.
+        // O adversário começa a segunda rodada com um 2 (força 8).
+        val lost = secondTrick("4c 5c 6c", "4c", "2e")
+        assertTrue(lost.canCover(0))
+        assertTrue("sem carta que bata o 2, joga coberta", ai.shouldCover(lost, 0))
+
+        val canWin = secondTrick("3c 5c 6c", "5c", "2e")
+        assertTrue(canWin.canCover(0))
+        assertFalse("o 3 bate o 2, não precisa cobrir", ai.shouldCover(canWin, 0))
+
+        val noOption = secondTrick("4c 5c 6c", "4c", "2e", coveredAllowed = false)
+        assertFalse("sem a opção ligada, nunca cobre", ai.shouldCover(noOption, 0))
+
+        val firstTrick = Hand(2, 1, listOf(cards("4c 5c 6c"), cards("3e 2e 5e")), c("7o"), coveredAllowed = true)
+        firstTrick.play(1, c("3e"))
+        assertFalse("carta coberta só a partir da segunda rodada", ai.shouldCover(firstTrick, 0))
+    }
+
     @Test fun maoDeOnzeDecisionFollowsHandStrength() {
         val ai = Ai(Difficulty.MEDIO, Random(1))
         val strong = Hand(2, 0, listOf(cards("Ap Ac 3e"), cards("4o 5o 6o")), c("Ko"), HandMode.MAO_DE_ONZE, 0)

@@ -125,10 +125,15 @@ class GameHost(
             h.awaitingEleven -> apply(who, Move.Eleven(ai.playEleven(h, who, mine, theirs)))
             h.pending != null ->
                 apply(who, Move.Answer(ai.respond(h, who, mine, theirs))) ?: apply(who, Move.Answer(Response.ACEITAR))
-            ai.shouldRaise(h, who, mine, theirs) ->
-                apply(who, Move.Raise) ?: apply(who, Move.Play(ai.chooseCard(h, who)))
-            else -> apply(who, Move.Play(ai.chooseCard(h, who)))
+            ai.shouldRaise(h, who, mine, theirs) -> apply(who, Move.Raise) ?: cpuPlay(who)
+            else -> cpuPlay(who)
         }
+    }
+
+    /** Carta escolhida pelo computador, coberta quando ela não tem como ganhar a rodada. */
+    private fun cpuPlay(who: Int): List<GameEvent>? {
+        val h = match.hand
+        return apply(who, Move.Play(ai.chooseCard(h, who), ai.shouldCover(h, who)))
     }
 
     private fun humansOn(side: Int) = humans.filter { it % 2 == side }

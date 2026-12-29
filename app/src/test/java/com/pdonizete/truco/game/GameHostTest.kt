@@ -105,6 +105,28 @@ class GameHostTest {
         assertTrue(seen)
     }
 
+    @Test fun computerPlaysCoveredWhenItCannotWinTheTrick() {
+        var covered = false
+        for (seed in 0 until 60) {
+            val host = GameHost(2, emptySet(), Difficulty.MEDIO, true, Random(seed))
+            host.start()
+            host.handStart()
+            var guard = 0
+            while (!host.match.isOver && guard++ < 2000) {
+                val ev = host.cpuStep()
+                if (ev == null) {
+                    if (host.match.hand.result == null) break
+                    host.apply(0, Move.Next)
+                    host.handStart()
+                    continue
+                }
+                if (ev.any { it is GameEvent.Played && it.covered }) covered = true
+            }
+            if (covered) break
+        }
+        assertTrue("o computador nunca jogou carta coberta", covered)
+    }
+
     @Test fun narratorSpeaksFromTheViewersSide() {
         val host = GameHost(2, emptySet(), Difficulty.MEDIO, false, Random(1))
         host.start(); host.handStart()
