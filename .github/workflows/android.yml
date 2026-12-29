@@ -17,14 +17,16 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
-      - uses: gradle/actions/setup-gradle@v4
+      # v5 é a última versão em MIT. A v6 passou o cache para o componente
+      # gradle-actions-caching, que tem licença própria (Termos de Uso da Gradle).
+      - uses: gradle/actions/setup-gradle@v5
 
       # A chave fica nos secrets do repositório (nunca no código), sempre a mesma,
       # para o APK novo instalar por cima do antigo.
@@ -67,7 +69,7 @@ jobs:
           TITULO=$(printf '%s\n' "$MSG" | head -n 1)
           if printf '%s' "$TITULO" | grep -q '\[teste\]'; then echo "teste=1" >> "$GITHUB_OUTPUT"; else echo "teste=0" >> "$GITHUB_OUTPUT"; fi
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: truco-acessivel-apk
           path: truco-acessivel.apk
@@ -76,7 +78,7 @@ jobs:
       # sempre baixa esta versão.
       - name: Publicar release
         if: steps.tipo.outputs.teste != '1'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Truco Acessível 1.0.${{ github.run_number }}
